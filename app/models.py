@@ -10,7 +10,7 @@ class Asset(Base):
     __tablename__ = "asset"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    symbol: Mapped[str] = mapped_column(String(20), unique=True, index=True)
+    symbol: Mapped[str] = mapped_column(String(50), unique=True, index=True)
     name: Mapped[str] = mapped_column(String(100))
 
     readings: Mapped[list["PriceReading"]] = relationship(back_populates="asset")

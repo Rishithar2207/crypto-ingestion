@@ -14,6 +14,10 @@ Z_THRESHOLD = 3.0
 MIN_READINGS = 5
 # If the gap between readings exceeds this, flag a data gap
 MAX_GAP_SECONDS = 120
+# Minimum % move from baseline mean to count as a real spike
+# (filters statistical noise: on a near-flat baseline the stddev is tiny,
+#  so trivial ticks produce large z-scores that aren't meaningful moves)
+MIN_PCT_MOVE = 2.0
 
 
 def _mean(values: list[float]) -> float:
@@ -46,15 +50,17 @@ def check_asset(session, asset: Asset) -> list[Anomaly]:
     baseline = readings[1:]  # everything except the newest
     baseline_prices = [r.price_usd for r in baseline]
 
-    # --- Price spike check (z-score) ---
+    # --- Price spike check (z-score AND minimum percentage move) ---
     mean = _mean(baseline_prices)
     sd = _stddev(baseline_prices, mean)
-    if sd > 0:
+    if sd > 0 and mean > 0:
         z = (latest.price_usd - mean) / sd
-        if abs(z) >= Z_THRESHOLD:
+        pct_move = abs((latest.price_usd - mean) / mean) * 100
+        # A real spike must be both a statistical outlier and a meaningful move.
+        if abs(z) >= Z_THRESHOLD and pct_move >= MIN_PCT_MOVE:
             detail = (
-                f"Price {latest.price_usd:.2f} is {z:.1f} SDs from "
-                f"baseline mean {mean:.2f}"
+                f"Price {latest.price_usd:.2f} is {z:.1f} SDs ({pct_move:.1f}% move) "
+                f"from baseline mean {mean:.2f}"
             )
             found.append(Anomaly(
                 asset_id=asset.id,

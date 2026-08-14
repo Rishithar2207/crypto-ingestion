@@ -6,31 +6,21 @@
 <title>crypto-ingestion · monitor</title>
 <style>
   :root {
-    --bg: #0b0f14;
-    --panel: #121820;
-    --panel-2: #0f151c;
-    --line: #1e2731;
-    --text: #d6dee8;
-    --dim: #64748b;
-    --up: #3fb950;
-    --down: #f85149;
-    --signal: #d4a24e;
+    --bg: #0b0f14; --panel: #121820; --panel-2: #0f151c; --line: #1e2731;
+    --text: #d6dee8; --dim: #64748b; --up: #3fb950; --down: #f85149; --signal: #d4a24e;
     --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
   }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
     background: var(--bg); color: var(--text); font-family: var(--mono);
-    font-size: 13px; line-height: 1.5; padding: 24px;
-    max-width: 940px; margin: 0 auto;
+    font-size: 13px; line-height: 1.5; padding: 24px; max-width: 1040px; margin: 0 auto;
     background-image: radial-gradient(circle at 50% 0%, rgba(212,162,78,0.04), transparent 60%);
   }
-
-  /* status bar */
   .statusbar {
     display: flex; align-items: center; gap: 20px; flex-wrap: wrap;
     padding: 12px 16px; background: var(--panel); border: 1px solid var(--line);
-    border-radius: 8px; margin-bottom: 20px; font-size: 12px;
+    border-radius: 8px; margin-bottom: 12px; font-size: 12px;
   }
   .live { display: flex; align-items: center; gap: 8px; color: var(--signal); font-weight: 600; letter-spacing: 0.5px; }
   .live .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--signal); box-shadow: 0 0 8px var(--signal); animation: pulse 2s infinite; }
@@ -39,30 +29,39 @@
   .statusbar .stat { color: var(--dim); }
   .statusbar .stat b { color: var(--text); font-weight: 600; }
   .statusbar .spacer { flex: 1; }
+  .lede { color: var(--dim); font-size: 12px; margin: 0 4px 20px; line-height: 1.6; }
+  .lede b { color: var(--text); font-weight: 600; }
 
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-bottom: 20px; }
-  .panel-head {
-    padding: 10px 16px; font-size: 10px; letter-spacing: 1.5px; text-transform: uppercase;
-    color: var(--dim); border-bottom: 1px solid var(--line); background: var(--panel-2);
-  }
-
+  .panel-head { padding: 10px 16px; font-size: 10px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--dim); border-bottom: 1px solid var(--line); background: var(--panel-2); }
   table { width: 100%; border-collapse: collapse; }
   th { text-align: left; font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: var(--dim); font-weight: 500; padding: 10px 16px; }
   th.num, td.num { text-align: right; }
-  td { padding: 14px 16px; border-top: 1px solid var(--line); vertical-align: middle; }
-  .sym { font-weight: 700; letter-spacing: 0.5px; }
+  td { padding: 12px 16px; border-top: 1px solid var(--line); vertical-align: middle; }
+  .sym { font-weight: 700; letter-spacing: 0.5px; white-space: nowrap; }
   .sym .full { color: var(--dim); font-weight: 400; font-size: 11px; margin-left: 8px; text-transform: capitalize; }
-  .price { font-size: 16px; font-variant-numeric: tabular-nums; font-weight: 600; transition: color 0.1s; }
+  .price { font-size: 15px; font-variant-numeric: tabular-nums; font-weight: 600; transition: color 0.1s; }
   .flash-up { color: var(--up) !important; }
   .flash-down { color: var(--down) !important; }
-  .spark { width: 130px; height: 30px; display: block; margin-left: auto; }
-
+  .chg { font-variant-numeric: tabular-nums; font-size: 12px; }
+  .chg.pos { color: var(--up); } .chg.neg { color: var(--down); } .chg.flat { color: var(--dim); }
+  .sparkwrap { position: relative; width: 160px; height: 40px; margin-left: auto; }
+  .spark { width: 160px; height: 40px; display: block; cursor: crosshair; }
   .kind { display: inline-block; padding: 2px 8px; border-radius: 3px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; }
   .kind.price_spike { background: rgba(248,81,73,0.14); color: var(--down); }
   .kind.data_gap { background: rgba(212,162,78,0.14); color: var(--signal); }
   .empty { color: var(--dim); padding: 20px 16px; font-style: italic; }
   .time { color: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; }
   footer { color: var(--dim); font-size: 11px; text-align: center; margin-top: 8px; }
+
+  #tooltip {
+    position: fixed; pointer-events: none; z-index: 10; opacity: 0; transition: opacity 0.08s;
+    background: #060a0f; border: 1px solid var(--line); border-radius: 6px;
+    padding: 8px 10px; font-size: 11px; line-height: 1.5; white-space: nowrap;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.5);
+  }
+  #tooltip .tp-price { color: var(--text); font-weight: 700; font-size: 13px; font-variant-numeric: tabular-nums; }
+  #tooltip .tp-time { color: var(--dim); }
 </style>
 </head>
 <body>
@@ -76,11 +75,13 @@
     <span class="stat" id="s-updated">connecting…</span>
   </div>
 
+  <p class="lede">A live monitor over a market-data ingestion service. A scheduler pulls prices for the top assets every 30s, stores each reading idempotently in Postgres, and flags <b>price spikes</b> (z-score) and <b>data gaps</b>. Hover any trend line to read the exact price and time at that point.</p>
+
   <div class="panel">
     <div class="panel-head">Live Prices</div>
     <table>
-      <thead><tr><th>Asset</th><th class="num">Price (USD)</th><th class="num">Trend · 24 pts</th></tr></thead>
-      <tbody id="prices"><tr><td colspan="3" class="empty">Loading…</td></tr></tbody>
+      <thead><tr><th>Asset</th><th class="num">Price (USD)</th><th class="num">24-pt Δ</th><th class="num">Trend · 24 pts</th></tr></thead>
+      <tbody id="prices"><tr><td colspan="4" class="empty">Loading…</td></tr></tbody>
     </table>
   </div>
 
@@ -93,39 +94,77 @@
   </div>
 
   <footer>polls every 5s · data from coingecko via local ingestion service</footer>
+  <div id="tooltip"></div>
 
 <script>
+  const TICKERS = {
+    bitcoin:"BTC", ethereum:"ETH", tether:"USDT", binancecoin:"BNB", solana:"SOL",
+    ripple:"XRP", "usd-coin":"USDC", cardano:"ADA", dogecoin:"DOGE", tron:"TRX",
+    "avalanche-2":"AVAX", chainlink:"LINK", polkadot:"DOT",
+    "polygon-ecosystem-token":"POL", litecoin:"LTC"
+  };
+  const ticker = s => TICKERS[s] || s.slice(0,4).toUpperCase();
   const lastPrice = {};
+  const sparkData = {};  // symbol -> array of {price, time}
   const fmtP = n => "$" + Number(n).toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
   const fmtT = s => new Date(s).toLocaleTimeString("en-GB");
-  const ago = s => {
-    const d = Math.floor((Date.now() - new Date(s)) / 1000);
-    if (d < 60) return d + "s ago";
-    if (d < 3600) return Math.floor(d/60) + "m ago";
-    return Math.floor(d/3600) + "h ago";
-  };
+  const fmtDT = s => new Date(s).toLocaleString("en-GB", {day:"2-digit", month:"short", hour:"2-digit", minute:"2-digit", second:"2-digit"});
+  const ago = s => { const d = Math.floor((Date.now()-new Date(s))/1000); return d<60?d+"s ago":d<3600?Math.floor(d/60)+"m ago":Math.floor(d/3600)+"h ago"; };
 
-  function sparkline(values) {
-    if (values.length < 2) return "";
-    const w = 130, h = 30, pad = 2;
-    const min = Math.min(...values), max = Math.max(...values);
-    const range = max - min || 1;
-    const pts = values.map((v, i) => {
-      const x = pad + (i / (values.length - 1)) * (w - 2*pad);
-      const y = h - pad - ((v - min) / range) * (h - 2*pad);
+  const SW = 160, SH = 40, PAD = 3;
+  function sparkline(symbol, series) {
+    if (series.length < 2) return `<div class="sparkwrap"></div>`;
+    const vals = series.map(p => p.price);
+    const min = Math.min(...vals), max = Math.max(...vals), range = max - min || 1;
+    const pts = series.map((p, i) => {
+      const x = PAD + (i/(series.length-1))*(SW-2*PAD);
+      const y = SH - PAD - ((p.price-min)/range)*(SH-2*PAD);
       return `${x.toFixed(1)},${y.toFixed(1)}`;
     }).join(" ");
-    const rising = values[values.length-1] >= values[0];
-    const color = rising ? "#3fb950" : "#f85149";
-    return `<svg class="spark" viewBox="0 0 ${w} ${h}"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    const rising = vals[vals.length-1] >= vals[0];
+    const color = rising ? "var(--up)" : "var(--down)";
+    return `<div class="sparkwrap">
+      <svg class="spark" viewBox="0 0 ${SW} ${SH}" data-sym="${symbol}" preserveAspectRatio="none">
+        <polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <line class="cross" x1="0" y1="0" x2="0" y2="${SH}" stroke="var(--dim)" stroke-width="0.75" style="opacity:0"/>
+        <circle class="dot-pt" r="2.5" fill="${color}" style="opacity:0"/>
+      </svg>
+    </div>`;
+  }
+
+  const tooltip = document.getElementById("tooltip");
+  function bindSparkHover() {
+    document.querySelectorAll(".spark").forEach(svg => {
+      const sym = svg.dataset.sym;
+      const cross = svg.querySelector(".cross");
+      const dot = svg.querySelector(".dot-pt");
+      svg.addEventListener("mousemove", e => {
+        const series = sparkData[sym]; if (!series || series.length < 2) return;
+        const rect = svg.getBoundingClientRect();
+        const frac = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+        const idx = Math.round(frac * (series.length - 1));
+        const p = series[idx];
+        const vals = series.map(s => s.price);
+        const min = Math.min(...vals), max = Math.max(...vals), range = max - min || 1;
+        const x = PAD + (idx/(series.length-1))*(SW-2*PAD);
+        const y = SH - PAD - ((p.price-min)/range)*(SH-2*PAD);
+        cross.setAttribute("x1", x); cross.setAttribute("x2", x); cross.style.opacity = 0.6;
+        dot.setAttribute("cx", x); dot.setAttribute("cy", y); dot.style.opacity = 1;
+        tooltip.innerHTML = `<div class="tp-price">${fmtP(p.price)}</div><div class="tp-time">${fmtDT(p.time)}</div>`;
+        tooltip.style.left = (e.clientX + 14) + "px";
+        tooltip.style.top = (e.clientY - 10) + "px";
+        tooltip.style.opacity = 1;
+      });
+      svg.addEventListener("mouseleave", () => {
+        cross.style.opacity = 0; dot.style.opacity = 0; tooltip.style.opacity = 0;
+      });
+    });
   }
 
   async function load() {
     try {
       const prices = await fetch("/prices/latest").then(r => r.json());
-      const anomalies = await fetch("/anomalies?limit=10").then(r => r.json());
-
-      // fetch history per asset for sparklines
+      const anomalies = await fetch("/anomalies?limit=15").then(r => r.json());
       const histories = await Promise.all(
         prices.map(p => fetch(`/prices/${p.symbol}?limit=24`).then(r => r.json()).catch(() => []))
       );
@@ -133,29 +172,34 @@
       const pbody = document.getElementById("prices");
       if (prices.length) {
         pbody.innerHTML = prices.map((p, i) => {
-          const hist = histories[i].map(r => r.price_usd).reverse();
+          const series = histories[i].map(r => ({price: r.price_usd, time: r.fetched_at})).reverse();
+          sparkData[p.symbol] = series;
+          const first = series.length ? series[0].price : p.price_usd;
+          const chgPct = first ? ((p.price_usd - first)/first)*100 : 0;
+          const chgCls = chgPct > 0.001 ? "pos" : chgPct < -0.001 ? "neg" : "flat";
+          const chgStr = (chgPct >= 0 ? "+" : "") + chgPct.toFixed(2) + "%";
           const prev = lastPrice[p.symbol];
           let flash = "";
           if (prev !== undefined && prev !== p.price_usd) flash = p.price_usd > prev ? "flash-up" : "flash-down";
           lastPrice[p.symbol] = p.price_usd;
           return `<tr>
-            <td class="sym">${p.symbol.slice(0,3).toUpperCase()}<span class="full">${p.symbol}</span></td>
-            <td class="num"><span class="price ${flash}" id="pr-${p.symbol}">${fmtP(p.price_usd)}</span></td>
-            <td class="num">${sparkline(hist)}</td>
+            <td class="sym">${ticker(p.symbol)}<span class="full">${p.symbol.replace(/-/g," ")}</span></td>
+            <td class="num"><span class="price ${flash}">${fmtP(p.price_usd)}</span></td>
+            <td class="num"><span class="chg ${chgCls}">${chgStr}</span></td>
+            <td class="num">${sparkline(p.symbol, series)}</td>
           </tr>`;
         }).join("");
-        // clear flash after a beat
         setTimeout(() => document.querySelectorAll(".price").forEach(e => e.classList.remove("flash-up","flash-down")), 600);
+        bindSparkHover();
       } else {
-        pbody.innerHTML = `<tr><td colspan="3" class="empty">No price data yet. Start the ingestion service: python -m app.scheduler</td></tr>`;
+        pbody.innerHTML = `<tr><td colspan="4" class="empty">No price data yet. Start the ingestion service: python -m app.scheduler</td></tr>`;
       }
 
       const abody = document.getElementById("anomalies");
       abody.innerHTML = anomalies.length ? anomalies.map(a =>
-        `<tr><td class="sym">${a.symbol.slice(0,3).toUpperCase()}</td><td><span class="kind ${a.kind}">${a.kind.replace("_"," ")}</span></td><td>${a.detail}</td><td class="num time">${fmtT(a.detected_at)}</td></tr>`
+        `<tr><td class="sym">${ticker(a.symbol)}</td><td><span class="kind ${a.kind}">${a.kind.replace("_"," ")}</span></td><td>${a.detail}</td><td class="num time">${fmtT(a.detected_at)}</td></tr>`
       ).join("") : `<tr><td colspan="4" class="empty">All readings within normal range.</td></tr>`;
 
-      // status bar
       document.getElementById("s-assets").textContent = prices.length;
       document.getElementById("s-last").textContent = prices.length ? ago(prices[0].fetched_at) : "—";
       document.getElementById("s-anom").textContent = anomalies.length;
@@ -166,7 +210,6 @@
       document.getElementById("s-updated").style.color = "var(--down)";
     }
   }
-
   load();
   setInterval(load, 5000);
 </script>

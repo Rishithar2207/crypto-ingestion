@@ -7,7 +7,11 @@ logger = logging.getLogger("fetcher")
 
 COINGECKO_URL = "https://api.coingecko.com/api/v3/simple/price"
 
-DEFAULT_COINS = ["bitcoin", "ethereum", "solana"]
+DEFAULT_COINS = [
+    "bitcoin", "ethereum", "tether", "binancecoin", "solana",
+    "ripple", "usd-coin", "cardano", "dogecoin", "tron",
+    "avalanche-2", "chainlink", "polkadot", "polygon-ecosystem-token", "litecoin",
+]
 
 MAX_RETRIES = 4
 BASE_BACKOFF_SECONDS = 2
