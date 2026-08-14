@@ -31,3 +31,16 @@ class PriceReading(Base):
     __table_args__ = (
         UniqueConstraint("asset_id", "fetched_at", name="uq_asset_time"),
     )
+class Anomaly(Base):
+    __tablename__ = "anomaly"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    asset_id: Mapped[int] = mapped_column(ForeignKey("asset.id"), index=True)
+    reading_id: Mapped[int] = mapped_column(ForeignKey("price_reading.id"))
+    kind: Mapped[str] = mapped_column(String(30))          # "price_spike" or "data_gap"
+    detail: Mapped[str] = mapped_column(String(255))
+    detected_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), index=True
+    )
+
+    asset: Mapped["Asset"] = relationship()

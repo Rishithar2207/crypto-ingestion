@@ -5,6 +5,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 
 from app.fetcher import fetch_prices
 from app.store import store_prices
+from app.anomaly import detect_anomalies
 
 logging.basicConfig(
     level=logging.INFO,
@@ -22,6 +23,14 @@ def ingest_once():
         logger.info(f"Ingested {len(prices)} prices, stored {stored} new readings.")
     except Exception as e:
         logger.error(f"Ingestion failed: {e}")
+        return  # if ingestion failed, skip anomaly check this cycle
+
+    try:
+        anomalies = detect_anomalies()
+        if anomalies:
+            logger.warning(f"Detected {anomalies} anomalies this cycle.")
+    except Exception as e:
+        logger.error(f"Anomaly detection failed: {e}")
 
 
 def main():
