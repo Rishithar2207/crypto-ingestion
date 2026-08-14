@@ -1,11 +1,17 @@
 from fastapi import FastAPI, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
+from fastapi.responses import FileResponse
+import os
 
 from app.database import SessionLocal
 from app.models import Asset, PriceReading, Anomaly
 from app.schemas import PriceOut, AnomalyOut
 
 app = FastAPI(title="Crypto Ingestion Service", version="1.0.0")
+@app.get("/")
+def dashboard():
+    path = os.path.join(os.path.dirname(__file__), "static", "dashboard.html")
+    return FileResponse(path)
 
 
 def get_db():

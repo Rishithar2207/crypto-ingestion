@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>crypto-ingestion · monitor</title>
+<style>
+  :root {
+    --bg: #0b0f14;
+    --panel: #121820;
+    --panel-2: #0f151c;
+    --line: #1e2731;
+    --text: #d6dee8;
+    --dim: #64748b;
+    --up: #3fb950;
+    --down: #f85149;
+    --signal: #d4a24e;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+  }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--text); font-family: var(--mono);
+    font-size: 13px; line-height: 1.5; padding: 24px;
+    max-width: 940px; margin: 0 auto;
+    background-image: radial-gradient(circle at 50% 0%, rgba(212,162,78,0.04), transparent 60%);
+  }
+
+  /* status bar */
+  .statusbar {
+    display: flex; align-items: center; gap: 20px; flex-wrap: wrap;
+    padding: 12px 16px; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 8px; margin-bottom: 20px; font-size: 12px;
+  }
+  .live { display: flex; align-items: center; gap: 8px; color: var(--signal); font-weight: 600; letter-spacing: 0.5px; }
+  .live .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--signal); box-shadow: 0 0 8px var(--signal); animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1;} 50%{opacity:0.35;} }
+  .statusbar .name { color: var(--text); font-weight: 600; }
+  .statusbar .stat { color: var(--dim); }
+  .statusbar .stat b { color: var(--text); font-weight: 600; }
+  .statusbar .spacer { flex: 1; }
+
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-bottom: 20px; }
+  .panel-head {
+    padding: 10px 16px; font-size: 10px; letter-spacing: 1.5px; text-transform: uppercase;
+    color: var(--dim); border-bottom: 1px solid var(--line); background: var(--panel-2);
+  }
+
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: var(--dim); font-weight: 500; padding: 10px 16px; }
+  th.num, td.num { text-align: right; }
+  td { padding: 14px 16px; border-top: 1px solid var(--line); vertical-align: middle; }
+  .sym { font-weight: 700; letter-spacing: 0.5px; }
+  .sym .full { color: var(--dim); font-weight: 400; font-size: 11px; margin-left: 8px; text-transform: capitalize; }
+  .price { font-size: 16px; font-variant-numeric: tabular-nums; font-weight: 600; transition: color 0.1s; }
+  .flash-up { color: var(--up) !important; }
+  .flash-down { color: var(--down) !important; }
+  .spark { width: 130px; height: 30px; display: block; margin-left: auto; }
+
+  .kind { display: inline-block; padding: 2px 8px; border-radius: 3px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .kind.price_spike { background: rgba(248,81,73,0.14); color: var(--down); }
+  .kind.data_gap { background: rgba(212,162,78,0.14); color: var(--signal); }
+  .empty { color: var(--dim); padding: 20px 16px; font-style: italic; }
+  .time { color: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; }
+  footer { color: var(--dim); font-size: 11px; text-align: center; margin-top: 8px; }
+</style>
+</head>
+<body>
+  <div class="statusbar">
+    <span class="live"><span class="dot"></span>LIVE</span>
+    <span class="name">crypto-ingestion</span>
+    <span class="spacer"></span>
+    <span class="stat">assets <b id="s-assets">—</b></span>
+    <span class="stat">last ingest <b id="s-last">—</b></span>
+    <span class="stat">anomalies <b id="s-anom">—</b></span>
+    <span class="stat" id="s-updated">connecting…</span>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">Live Prices</div>
+    <table>
+      <thead><tr><th>Asset</th><th class="num">Price (USD)</th><th class="num">Trend · 24 pts</th></tr></thead>
+      <tbody id="prices"><tr><td colspan="3" class="empty">Loading…</td></tr></tbody>
+    </table>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">Anomalies</div>
+    <table>
+      <thead><tr><th>Asset</th><th>Type</th><th>Detail</th><th class="num">Detected</th></tr></thead>
+      <tbody id="anomalies"><tr><td colspan="4" class="empty">Loading…</td></tr></tbody>
+    </table>
+  </div>
+
+  <footer>polls every 5s · data from coingecko via local ingestion service</footer>
+
+<script>
+  const lastPrice = {};
+  const fmtP = n => "$" + Number(n).toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  const fmtT = s => new Date(s).toLocaleTimeString("en-GB");
+  const ago = s => {
+    const d = Math.floor((Date.now() - new Date(s)) / 1000);
+    if (d < 60) return d + "s ago";
+    if (d < 3600) return Math.floor(d/60) + "m ago";
+    return Math.floor(d/3600) + "h ago";
+  };
+
+  function sparkline(values) {
+    if (values.length < 2) return "";
+    const w = 130, h = 30, pad = 2;
+    const min = Math.min(...values), max = Math.max(...values);
+    const range = max - min || 1;
+    const pts = values.map((v, i) => {
+      const x = pad + (i / (values.length - 1)) * (w - 2*pad);
+      const y = h - pad - ((v - min) / range) * (h - 2*pad);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    }).join(" ");
+    const rising = values[values.length-1] >= values[0];
+    const color = rising ? "#3fb950" : "#f85149";
+    return `<svg class="spark" viewBox="0 0 ${w} ${h}"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  }
+
+  async function load() {
+    try {
+      const prices = await fetch("/prices/latest").then(r => r.json());
+      const anomalies = await fetch("/anomalies?limit=10").then(r => r.json());
+
+      // fetch history per asset for sparklines
+      const histories = await Promise.all(
+        prices.map(p => fetch(`/prices/${p.symbol}?limit=24`).then(r => r.json()).catch(() => []))
+      );
+
+      const pbody = document.getElementById("prices");
+      if (prices.length) {
+        pbody.innerHTML = prices.map((p, i) => {
+          const hist = histories[i].map(r => r.price_usd).reverse();
+          const prev = lastPrice[p.symbol];
+          let flash = "";
+          if (prev !== undefined && prev !== p.price_usd) flash = p.price_usd > prev ? "flash-up" : "flash-down";
+          lastPrice[p.symbol] = p.price_usd;
+          return `<tr>
+            <td class="sym">${p.symbol.slice(0,3).toUpperCase()}<span class="full">${p.symbol}</span></td>
+            <td class="num"><span class="price ${flash}" id="pr-${p.symbol}">${fmtP(p.price_usd)}</span></td>
+            <td class="num">${sparkline(hist)}</td>
+          </tr>`;
+        }).join("");
+        // clear flash after a beat
+        setTimeout(() => document.querySelectorAll(".price").forEach(e => e.classList.remove("flash-up","flash-down")), 600);
+      } else {
+        pbody.innerHTML = `<tr><td colspan="3" class="empty">No price data yet. Start the ingestion service: python -m app.scheduler</td></tr>`;
+      }
+
+      const abody = document.getElementById("anomalies");
+      abody.innerHTML = anomalies.length ? anomalies.map(a =>
+        `<tr><td class="sym">${a.symbol.slice(0,3).toUpperCase()}</td><td><span class="kind ${a.kind}">${a.kind.replace("_"," ")}</span></td><td>${a.detail}</td><td class="num time">${fmtT(a.detected_at)}</td></tr>`
+      ).join("") : `<tr><td colspan="4" class="empty">All readings within normal range.</td></tr>`;
+
+      // status bar
+      document.getElementById("s-assets").textContent = prices.length;
+      document.getElementById("s-last").textContent = prices.length ? ago(prices[0].fetched_at) : "—";
+      document.getElementById("s-anom").textContent = anomalies.length;
+      document.getElementById("s-updated").textContent = "updated " + new Date().toLocaleTimeString("en-GB");
+      document.getElementById("s-updated").style.color = "var(--dim)";
+    } catch (e) {
+      document.getElementById("s-updated").textContent = "connection lost — is the service running?";
+      document.getElementById("s-updated").style.color = "var(--down)";
+    }
+  }
+
+  load();
+  setInterval(load, 5000);
+</script>
+</body>
+</html>
