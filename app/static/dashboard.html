@@ -166,7 +166,7 @@
       const prices = await fetch("/prices/latest").then(r => r.json());
       const anomalies = await fetch("/anomalies?limit=15").then(r => r.json());
       const histories = await Promise.all(
-        prices.map(p => fetch(`/prices/${p.symbol}?limit=24`).then(r => r.json()).catch(() => []))
+        prices.map(p => fetch(`/prices/${p.symbol}?limit=30&interval=daily`).then(r => r.json()).catch(() => []))
       );
 
       const pbody = document.getElementById("prices");

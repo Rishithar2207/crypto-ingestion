@@ -6,6 +6,7 @@ import os
 from app.database import SessionLocal
 from app.models import Asset, PriceReading, Anomaly
 from app.schemas import PriceOut, AnomalyOut
+from sqlalchemy import func
 
 app = FastAPI(title="Crypto Ingestion Service", version="1.0.0")
 @app.get("/")
@@ -51,22 +52,39 @@ def latest_prices(db: Session = Depends(get_db)):
 def price_history(
     symbol: str,
     limit: int = Query(default=50, le=500),
+    interval: str = Query(default="raw", pattern="^(raw|daily)$"),
     db: Session = Depends(get_db),
 ):
     asset = db.query(Asset).filter(Asset.symbol == symbol).first()
     if asset is None:
         raise HTTPException(status_code=404, detail=f"Asset '{symbol}' not found")
 
-    readings = (
-        db.query(PriceReading)
-        .filter(PriceReading.asset_id == asset.id)
-        .order_by(PriceReading.fetched_at.desc())
-        .limit(limit)
-        .all()
-    )
+    if interval == "daily":
+        # One reading per calendar day: the latest reading of each day.
+        # DISTINCT ON (day) keeps the first row per day given the ORDER BY.
+        rows = (
+            db.query(PriceReading)
+            .filter(PriceReading.asset_id == asset.id)
+            .order_by(
+                func.date_trunc("day", PriceReading.fetched_at).desc(),
+                PriceReading.fetched_at.desc(),
+            )
+            .distinct(func.date_trunc("day", PriceReading.fetched_at))
+            .limit(limit)
+            .all()
+        )
+    else:
+        rows = (
+            db.query(PriceReading)
+            .filter(PriceReading.asset_id == asset.id)
+            .order_by(PriceReading.fetched_at.desc())
+            .limit(limit)
+            .all()
+        )
+
     return [
         PriceOut(symbol=asset.symbol, price_usd=r.price_usd, fetched_at=r.fetched_at)
-        for r in readings
+        for r in rows
     ]
 
 
