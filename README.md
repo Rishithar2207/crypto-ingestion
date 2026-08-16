@@ -70,7 +70,9 @@ Python · FastAPI · SQLAlchemy · PostgreSQL · APScheduler · httpx · pytest
 
 ---
 
+**Live demo:** <https://crypto-ingestion.onrender.com>
 ## Running it locally
+
 
 Requires Python 3.10+ and a local PostgreSQL instance.
 
