@@ -110,6 +110,46 @@ uvicorn app.main:app --reload
 - Dashboard: <http://127.0.0.1:8000/>
 - API docs: <http://127.0.0.1:8000/docs>
 
+## Running with Docker
+
+Requires Docker with Compose v2. No local Python or PostgreSQL needed.
+
+```bash
+# configure: if you don't have a .env yet, copy the template
+# and set your own password
+cp .env.example .env
+
+# build and start everything
+docker compose up --build
+```
+
+If you already have a `.env` (for example from the local setup above), don't overwrite it. Add the `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` and optional `API_PORT` lines from `.env.example` to it instead. Your existing `DATABASE_URL` can stay; Docker Compose builds its own from the `POSTGRES_*` values.
+
+This starts four services from one image:
+
+| Service | Role |
+|---|---|
+| `db` | PostgreSQL 16, data kept in the named volume `pgdata` |
+| `init` | Creates the tables once Postgres is healthy, then exits |
+| `api` | FastAPI + dashboard on <http://localhost:8000> |
+| `scheduler` | Ingests prices every 30 seconds |
+
+`api` and `scheduler` only start after Postgres passes its healthcheck and the tables exist. The containers run as a non-root user, and all configuration comes from `.env` (see `.env.example`).
+
+```bash
+# run the test suite inside the container
+docker compose run --rm api pytest -v
+
+# (optional) backfill ~30 days of history
+docker compose run --rm api python -m app.backfill
+
+# stop (data is kept in the volume)
+docker compose down
+
+# stop and delete the database volume
+docker compose down -v
+```
+
 ### API endpoints
 
 | Endpoint | Description |
