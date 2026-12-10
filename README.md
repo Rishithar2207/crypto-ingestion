@@ -70,7 +70,7 @@ Python · FastAPI · SQLAlchemy · PostgreSQL · APScheduler · httpx · pytest
 
 ---
 
-**Live demo:** <https://crypto-ingestion.onrender.com>
+**Live demo (AWS EC2):** <http://51.21.161.158:8000>
 ## Running it locally
 
 
@@ -160,6 +160,25 @@ docker compose down -v
 | `GET /health` | Health check |
 
 ---
+
+## Deploying to AWS (EC2)
+
+The live demo runs this same Docker Compose stack on a single EC2 instance (Ubuntu 26.04, t3.micro):
+
+1. Launch an Ubuntu instance. The security group allows SSH (22) and the API port (8000) only; Postgres is never exposed outside Docker.
+2. Add 2 GB of swap (t3.micro has 1 GB RAM), then install Docker and Compose: `sudo apt install -y docker.io docker-compose-v2 git`.
+3. Clone the repo and create `.env` with a generated database password:
+   ```bash
+   cp .env.example .env
+   sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 16)/" .env
+   chmod 600 .env
+   ```
+4. Start it in the background: `docker compose up -d --build`. The `restart: unless-stopped` policies bring `db`, `api` and `scheduler` back after a reboot.
+5. Load history for the trend lines: `docker compose run --rm api python -m app.backfill`.
+
+To deploy a change: `git pull && docker compose up -d --build`.
+
+The database engine uses `pool_pre_ping`, so a connection dropped by the network or the database is detected and replaced before use instead of failing a query.
 
 ## Testing
 
